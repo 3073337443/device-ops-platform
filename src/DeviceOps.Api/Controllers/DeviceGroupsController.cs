@@ -1,0 +1,57 @@
+﻿using DeviceOps.Api.Data;
+using DeviceOps.Api.Domain.Entities;
+using DeviceOps.Api.Contracts;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace DeviceOps.Api.Controllers;
+
+
+[ApiController]
+[Route("api/devicegroups")]
+public class DeviceGroupController : ControllerBase
+{
+    private readonly AppDbContext _db;
+
+    public DeviceGroupController(AppDbContext db)
+    {
+        _db = db;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetAll()
+    {
+        var groups = await _db.deviceGroups
+            .AsNoTracking()
+            .OrderBy(g => g.Name)
+            .ToListAsync();
+        return Ok(groups);
+    }
+
+    [HttpGet("{id:long}")]
+    public async Task<IActionResult> GetById(long id)
+    {
+        var group = await _db.deviceGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == id);
+        return group is null ? NotFound() : Ok(group);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Create(CreateDeviceGroupRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name))
+        {
+            return BadRequest("Name iis required.");
+        }
+
+        var group = new DeviceGroup
+        {
+            Name = request.Name.Trim(),
+            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            CreatedAtUtc = DateTime.UtcNow,
+        };
+
+        _db.deviceGroups.Add(group);
+        await _db.SaveChangesAsync();
+        return CreatedAtAction(nameof(GetById), new { id = group.Id }, group);
+    }
+}
