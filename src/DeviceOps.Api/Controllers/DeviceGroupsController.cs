@@ -35,6 +35,25 @@ public class DeviceGroupController : ControllerBase
         return group is null ? NotFound() : Ok(group);
     }
 
+    [HttpGet("{id:long}/devices")]
+    public async Task<IActionResult> GetDevicesByGroupId(long id)
+    {
+        var group = await _db.deviceGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == id);
+
+        if (group is null)
+        {
+            return NotFound();
+        }
+
+        var devices = await _db.devices
+            .AsNoTracking()
+            .Where(d => d.GroupId == id)
+            .OrderBy(d => d.Code)
+            .ToListAsync();
+
+        return Ok(devices);
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create(CreateDeviceGroupRequest request)
     {
