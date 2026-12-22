@@ -60,4 +60,58 @@ public class DeviceController : ControllerBase
         var devices = await _db.devices.AsNoTracking().OrderBy(d => d.Code).ToListAsync();
         return Ok(devices);
     }
+
+    [HttpPut("{id:long}")]
+    public async Task<IActionResult> UpdateById(long id, CreateDeviceRequest request)
+    {
+        var device = await _db.devices.FirstOrDefaultAsync(d => d.Id == id);
+        if (device is null)
+        {
+            return NotFound();
+        }
+
+        if (string.IsNullOrWhiteSpace(device.Code) || string.IsNullOrWhiteSpace(device.Name))
+        {
+            return BadRequest("Code and Name are required.");
+        }
+
+        if (device.WarningThreshold is not null
+            && device.CriticalThreshold is not null
+            && device.CriticalThreshold < device.WarningThreshold)
+        {
+            return BadRequest("CriticalThreshold must be >= WarningThreshold.");
+        }
+        if (request.GroupId is not null
+            && !await _db.deviceGroups.AnyAsync(g => g.Id == request.GroupId))
+        {
+            return BadRequest("Group does not exist.");
+        }
+
+        device.Code = request.Code.Trim();
+        device.Name = request.Name.Trim();
+        device.GroupId = request.GroupId;
+        device.Unit = request.Unit?.Trim() ?? string.Empty;
+        device.WarningThreshold = request.WarningThreshold;
+        device.CriticalThreshold = request.CriticalThreshold;
+        device.UpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        return Ok(device);
+    }
+
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> DeleteById(long id)
+    {
+        var device = await _db.devices.FirstOrDefaultAsync(d => d.Id == id);
+
+        if (device is null)
+        {
+            return NotFound();
+        }
+
+        _db.devices.Remove(device);
+        await _db.SaveChangesAsync();
+
+        return NoContent();
+    }
 }
