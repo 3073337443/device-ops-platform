@@ -4,6 +4,7 @@ using DeviceOps.Api.Domain.Entities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace DeviceOps.Api.Controllers;
 
@@ -23,7 +24,7 @@ public class TelemetryController : ControllerBase
     {
         if (request is null || request.Samples.Count > 500)
         {
-            return BadRequest();
+            return BadRequest("Samples must contain 1 to 500 items.");
         }
 
         // 校验不存在的设备id
@@ -38,11 +39,52 @@ public class TelemetryController : ControllerBase
             return BadRequest(new { message = "Some devices do not exist.", missingIds });
         }
 
+        /*
+            existingKeys 存数据库中已存在的 (DeviceId, SampleId)，循环中命中即跳过
+            seenKeys 存本批已接受的新键，拦住同批重复。
+        */
+        var existingKeys = new HashSet<(long DeviceId, string SampleId)>();
+        var sampleIds = request.Samples
+            .Where(s => !string.IsNullOrWhiteSpace(s.SampleId))
+            .Select(s => s.SampleId!.Trim())
+            .Distinct()
+            .ToList();
+        if (sampleIds.Count > 0)
+        {
+            var existing = await _db.telemetries
+                .Where(t => ids.Contains(t.DeviceId)
+                    && t.SampleId != null
+                    && sampleIds.Contains(t.SampleId))
+                .Select(t => new { t.DeviceId, t.SampleId })
+                .ToListAsync();
+
+            foreach (var items in existing)
+            {
+                existingKeys.Add((items.DeviceId, items.SampleId!));
+            }
+        }
+
         var utcNow = DateTime.UtcNow;
         var rows = new List<Telemetry>();
+        var seenKeys = new HashSet<(long DeviceId, string SampleId)>();
+        var duplicates = 0;
 
         foreach (var sample in request.Samples)
         {
+            var sampleId = string.IsNullOrWhiteSpace(sample.SampleId)
+                ? null
+                : sample.SampleId.Trim();
+
+            if (sampleId is not null)
+            {
+                var key = (sample.DeviceId, sampleId);
+                if (existingKeys.Contains(key) || !seenKeys.Add(key))
+                {
+                    duplicates++;
+                    continue;
+                }
+            }
+
             var telemetry = new Telemetry
             {
                 DeviceId = sample.DeviceId,
@@ -54,10 +96,13 @@ public class TelemetryController : ControllerBase
             };
             rows.Add(telemetry);
         }
-        _db.AddRange(rows);
-        await _db.SaveChangesAsync();
+        if (rows.Count > 0)
+        {
+            _db.AddRange(rows);
+            await _db.SaveChangesAsync();
+        }
 
-        return Ok(new { accepted = rows.Count });
+        return Ok(new { accepted = rows.Count, duplicates });
 
     }
 
