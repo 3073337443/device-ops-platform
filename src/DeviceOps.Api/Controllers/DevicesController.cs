@@ -114,4 +114,56 @@ public class DeviceController : ControllerBase
 
         return NoContent();
     }
+
+    [HttpGet("{id:long}/telemetry")]
+    public async Task<IActionResult> GetDeviceTelemetry(
+        long id,
+        [FromQuery] DateTime? fromUtc,
+        [FromQuery] DateTime? toUtc,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20
+    )
+    {
+        if (page < 1)
+        {
+            return BadRequest("Page must be greater than 1.");
+        }
+
+        if (pageSize < 1 || pageSize > 100)
+        {
+            return BadRequest("PageSize must be between 1 and 100");
+        }
+
+        var deviceExists = await _db.devices.AnyAsync(d => d.Id == id);
+        if (!deviceExists)
+        {
+            return NotFound();
+        }
+
+        var query = _db.telemetries
+            .AsNoTracking()
+            .Where(t => t.DeviceId == id);
+
+        if (fromUtc is not null)
+        {
+            var from = fromUtc.Value;
+            query = query.Where(t => t.CollectedAtUtc >= from);
+        }
+
+        if (toUtc is not null)
+        {
+            var to = toUtc.Value;
+            query = query.Where(t => t.CollectedAtUtc < to);
+        }
+
+        var total = await query.CountAsync();
+        var items = await query
+            .OrderByDescending(t => t.CollectedAtUtc)
+            .ThenByDescending(t => t.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        return Ok(new { total, page, pageSize, items });
+    }
 }
