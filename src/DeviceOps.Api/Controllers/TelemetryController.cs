@@ -5,9 +5,12 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Microsoft.AspNetCore.Authorization;
+using DeviceOps.Api.Auth;
 
 namespace DeviceOps.Api.Controllers;
 
+[Authorize(AuthenticationSchemes = ApiKeyAuthenticationHandler.SchemeName)]
 [ApiController]
 [Route("api/telemetry")]
 public class TelemetryController : ControllerBase
