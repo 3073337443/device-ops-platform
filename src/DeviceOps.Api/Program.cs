@@ -16,6 +16,8 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseMySql(connecti
 
 var app = builder.Build();
 
+await DbSeeder.SeedAminAsync(app.Services, builder.Configuration);
+
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
