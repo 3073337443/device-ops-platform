@@ -3,10 +3,11 @@ using DeviceOps.Api.Domain.Entities;
 using DeviceOps.Api.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
 
 namespace DeviceOps.Api.Controllers;
 
-
+[Authorize]
 [ApiController]
 [Route("api/devicegroups")]
 public class DeviceGroupController : ControllerBase

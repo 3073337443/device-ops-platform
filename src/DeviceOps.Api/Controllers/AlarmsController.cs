@@ -1,9 +1,11 @@
 ﻿using DeviceOps.Api.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace DeviceOps.Api.Contracts;
 
+[Authorize]
 [ApiController]
 [Route("api/alarms")]
 public class AlarmsController : ControllerBase

@@ -8,6 +8,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DeviceOps.Api.Controllers;
 
+
+[ApiController]
+[Route("api/auth")]
 public class AuthController : ControllerBase
 {
     private readonly AppDbContext _db;
