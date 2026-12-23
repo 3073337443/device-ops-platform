@@ -7,6 +7,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DeviceOps.Api", "src\DeviceOps.Api\DeviceOps.Api.csproj", "{D62A6B63-504D-4B6A-BB27-48643093FD5B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DeviceOps.Collector", "src\DeviceOps.Collector\DeviceOps.Collector.csproj", "{61F90657-29C0-4255-BCAA-EC749906E4BF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -29,11 +31,24 @@ Global
 		{D62A6B63-504D-4B6A-BB27-48643093FD5B}.Release|x64.Build.0 = Release|Any CPU
 		{D62A6B63-504D-4B6A-BB27-48643093FD5B}.Release|x86.ActiveCfg = Release|Any CPU
 		{D62A6B63-504D-4B6A-BB27-48643093FD5B}.Release|x86.Build.0 = Release|Any CPU
+		{61F90657-29C0-4255-BCAA-EC749906E4BF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{61F90657-29C0-4255-BCAA-EC749906E4BF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{61F90657-29C0-4255-BCAA-EC749906E4BF}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{61F90657-29C0-4255-BCAA-EC749906E4BF}.Debug|x64.Build.0 = Debug|Any CPU
+		{61F90657-29C0-4255-BCAA-EC749906E4BF}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{61F90657-29C0-4255-BCAA-EC749906E4BF}.Debug|x86.Build.0 = Debug|Any CPU
+		{61F90657-29C0-4255-BCAA-EC749906E4BF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{61F90657-29C0-4255-BCAA-EC749906E4BF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{61F90657-29C0-4255-BCAA-EC749906E4BF}.Release|x64.ActiveCfg = Release|Any CPU
+		{61F90657-29C0-4255-BCAA-EC749906E4BF}.Release|x64.Build.0 = Release|Any CPU
+		{61F90657-29C0-4255-BCAA-EC749906E4BF}.Release|x86.ActiveCfg = Release|Any CPU
+		{61F90657-29C0-4255-BCAA-EC749906E4BF}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{D62A6B63-504D-4B6A-BB27-48643093FD5B} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{61F90657-29C0-4255-BCAA-EC749906E4BF} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal
