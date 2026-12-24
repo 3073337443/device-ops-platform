@@ -168,4 +168,67 @@ public class DeviceController : ControllerBase
 
         return Ok(new { total, page, pageSize, items });
     }
+
+    [HttpGet("snapshots")]
+    public async Task<IActionResult> GetSnapshots([FromQuery] long? groupId)
+    {
+        var query = _db.devices.AsNoTracking();
+        if (groupId is not null)
+        {
+            query = query.Where(d => d.GroupId == groupId);
+        }
+
+        var devices = await query.OrderBy(d => d.Code).ToArrayAsync();
+        var result = new List<DeviceSnapshotResponse>();
+
+        foreach (var device in devices)
+        {
+            var latest = await _db.telemetries
+                .AsNoTracking()
+                .Where(t => t.DeviceId == device.Id)
+                .OrderByDescending(t => t.CollectedAtUtc)
+                .ThenByDescending(t => t.Id)
+                .Select(t => new { t.Value, t.CollectedAtUtc })
+                .FirstOrDefaultAsync();
+
+            result.Add(new DeviceSnapshotResponse(
+            device.Id,
+            device.Code,
+            device.Name,
+            device.GroupId,
+            device.Unit,
+            device.WarningThreshold,
+            device.CriticalThreshold,
+            device.IsEnabled,
+            latest?.Value,
+            latest?.CollectedAtUtc,
+            GetDeviceState(device, latest?.Value)));
+        }
+        return Ok(result);
+    }
+
+    private static string GetDeviceState(Device device, double? latestValue)
+    {
+        if (!device.IsEnabled)
+        {
+            return "disabled";
+        }
+
+        if (latestValue is null)
+        {
+            return "offline";
+        }
+
+        if (device.CriticalThreshold is not null && latestValue >= device.CriticalThreshold)
+        {
+            return "alarm";
+        }
+
+        if (device.WarningThreshold is not null && latestValue >= device.WarningThreshold)
+        {
+            return "warn";
+        }
+
+        return "ok";
+    }
 }
