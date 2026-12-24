@@ -1,4 +1,5 @@
-﻿using DeviceOps.Api.Data;
+﻿using DeviceOps.Api.Contracts;
+using DeviceOps.Api.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,7 @@ public class DashboardController : ControllerBase
         _db = db;
     }
 
-    [HttpGet("Summary")]
+    [HttpGet("summary")]
     public async Task<IActionResult> GetSummary()
     {
         var since = DateTime.UtcNow.AddHours(-24);
@@ -32,6 +33,10 @@ public class DashboardController : ControllerBase
 
         var latestAlarms = await _db.alarms
             .AsNoTracking()
+            .Where(a => a.Status == AlarmStatus.Open)
+            .Include(a => a.Device)
+            .Include(a => a.AcknowledgedByUser)
+            .Include(a => a.ResolvedByUser)
             .OrderByDescending(a => a.CreatedAtUtc)
             .ThenByDescending(a => a.Id)
             .Take(5)
@@ -45,7 +50,7 @@ public class DashboardController : ControllerBase
             openAlarms,
             warningOpen,
             criticalOpen,
-            latestAlarms
+            latestAlarms = latestAlarms.Select(AlarmResponse.From)
         });
     }
 }

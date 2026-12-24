@@ -2,8 +2,11 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
+using DeviceOps.Api.Contracts;
+using DeviceOps.Api.Domain.Entities;
 
-namespace DeviceOps.Api.Contracts;
+namespace DeviceOps.Api.Controllers;
 
 [Authorize]
 [ApiController]
@@ -48,19 +51,22 @@ public class AlarmsController : ControllerBase
 
         var total = await query.CountAsync();
         var items = await query
+            .Include(a => a.Device)
+            .Include(a => a.AcknowledgedByUser)
+            .Include(a => a.ResolvedByUser)
             .OrderByDescending(a => a.CreatedAtUtc)
             .ThenByDescending(a => a.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
 
-        return Ok(new { total, page, pageSize, items });
+        return Ok(new { total, page, pageSize, items = items.Select(AlarmResponse.From) });
 
     }
 
 
     [HttpPost("{id:long}/ack")]
-    public async Task<IActionResult> AckAlarms(int id)
+    public async Task<IActionResult> AckAlarms(long id)
     {
         var alarm = await _db.alarms.FirstOrDefaultAsync(a => a.Id == id);
         if (alarm is null)
@@ -73,13 +79,25 @@ public class AlarmsController : ControllerBase
         }
         alarm.Status = AlarmStatus.Ack;
         alarm.AcknowledgedAtUtc = DateTime.UtcNow;
+
+        var userIdValue = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
+        long? currentUserId = long.TryParse(userIdValue, out var uid) ? uid : null;
+        alarm.AcknowledgedByUserId = currentUserId;
+
         await _db.SaveChangesAsync();
-        return Ok(alarm);
+
+        var result = await _db.alarms.AsNoTracking()
+            .Include(a => a.Device)
+            .Include(a => a.AcknowledgedByUser)
+            .Include(a => a.ResolvedByUser)
+            .FirstAsync(a => a.Id == id);
+
+        return Ok(AlarmResponse.From(result));
     }
 
 
     [HttpPost("{id:long}/resolve")]
-    public async Task<IActionResult> ResolveAlarms(int id)
+    public async Task<IActionResult> ResolveAlarms(long id)
     {
         var alarm = await _db.alarms.FirstOrDefaultAsync(a => a.Id == id);
         if (alarm is null)
@@ -94,7 +112,18 @@ public class AlarmsController : ControllerBase
         alarm.Status = AlarmStatus.Resolved;
         alarm.ResolvedAtUtc = DateTime.UtcNow;
 
+        var userIdValue = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
+        long? currentUserId = long.TryParse(userIdValue, out var uid) ? uid : null;
+        alarm.ResolvedByUserId = currentUserId;
+
         await _db.SaveChangesAsync();
-        return Ok(alarm);
+
+        var result = await _db.alarms.AsNoTracking()
+            .Include(a => a.Device)
+            .Include(a => a.AcknowledgedByUser)
+            .Include(a => a.ResolvedByUser)
+            .FirstAsync(a => a.Id == id);
+
+        return Ok(AlarmResponse.From(result));
     }
 }
