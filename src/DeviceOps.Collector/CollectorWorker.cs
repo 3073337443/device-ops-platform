@@ -73,7 +73,65 @@ public class CollectorWorker : BackgroundService
                 }
             }
 
+            try
+            {
+                await PollCommandsAsync(deviceIds, apiKey, stoppingToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Command poll failed");
+            }
+
             await Task.Delay(TimeSpan.FromSeconds(interval), stoppingToken);
+        }
+    }
+
+    private async Task PollCommandsAsync(long[] deviceIds, string apiKey, CancellationToken stoppingToken)
+    {
+        var client = _httpClientFactory.CreateClient("api");
+        client.DefaultRequestHeaders.Remove("X-Api-Key");
+        client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
+
+        foreach (var deviceId in deviceIds)
+        {
+            var response = await client.GetAsync(
+                $"/api/collector/commands/pending?deviceId={deviceId}",
+                stoppingToken
+            );
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Command poll failed for device {DeviceId}: {Status}",
+                    deviceId,
+                    (int)response.StatusCode);
+                continue;
+            }
+
+            var commands = await response.Content.ReadFromJsonAsync<List<PendingCommand>>(stoppingToken) ?? new();
+
+            foreach (var command in commands)
+            {
+                _logger.LogInformation(
+                    "Executing command {Id}: {Type} {Payload}",
+                    command.Id,
+                    command.Type,
+                    command.Payload
+                );
+
+                await Task.Delay(300, stoppingToken); // 模拟
+
+                var complete = await client.PostAsJsonAsync(
+                    $"/api/collector/commands/{command.Id}/complete",
+                    new CompleteCommandRequest(true, $"simulated {command.Type} ok"),
+                    stoppingToken
+                );
+
+                _logger.LogInformation(
+                    "Command {Id} completed: {Status}",
+                command.Id,
+                (int)complete.StatusCode
+                );
+            }
         }
     }
 }
