@@ -1,2 +1,19 @@
-<!--pages/device-detail/device-detail.wxml-->
-<text>pages/device-detail/device-detail.wxml</text>
+<view class="container">
+  <view wx:if="{{loading}}" class="tip">加载中...</view>
+  <view wx:elif="{{error}}" class="error">{{error}}</view>
+  <view wx:else>
+    <view class="card" wx:if="{{device}}">
+      <view class="name">{{device.name}}</view>
+      <view class="sub">{{device.code}} · 分组 {{device.groupId || '未分组'}} · 单位 {{device.unit || '-'}}</view>
+      <view class="sub">预警 {{device.warningThreshold}} / 严重 {{device.criticalThreshold}}</view>
+      <view class="sub">状态：{{device.isEnabled ? '启用' : '停用'}}</view>
+    </view>
+    <view class="section-title">最近遥测</view>
+    <view wx:if="{{telemetry.length === 0}}" class="tip">暂无遥测数据</view>
+    <view class="row" wx:for="{{telemetry}}" wx:key="id">
+      <text>{{item.value}} {{device.unit}}</text>
+      <text class="time">{{item.collectedAtUtc}}</text>
+    </view>
+    <button class="refresh" bindtap="onRefresh">刷新</button>
+  </view>
+</view>

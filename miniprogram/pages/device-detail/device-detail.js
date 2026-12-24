@@ -1,66 +1,29 @@
-// pages/device-detail/device-detail.js
+const { request } = require('../../utils/request');
+
 Page({
+  data: { id: null, device: null, telemetry: [], loading: true, error: '' },
 
-  /**
-   * 页面的初始数据
-   */
-  data: {
-
-  },
-
-  /**
-   * 生命周期函数--监听页面加载
-   */
   onLoad(options) {
-
+    this.setData({ id: options.id });
+    this.loadDetail();
   },
 
-  /**
-   * 生命周期函数--监听页面初次渲染完成
-   */
-  onReady() {
-
+  async loadDetail() {
+    this.setData({ loading: true, error: '' });
+    try {
+      const [device, page] = await Promise.all([
+        request({ url: `/api/devices/${this.data.id}` }),
+        request({ url: `/api/devices/${this.data.id}/telemetry?page=1&pageSize=5` })
+      ]);
+      this.setData({ device, telemetry: page.items });
+    } catch (err) {
+      this.setData({ error: err.message || '加载失败' });
+    } finally {
+      this.setData({ loading: false });
+    }
   },
 
-  /**
-   * 生命周期函数--监听页面显示
-   */
-  onShow() {
-
-  },
-
-  /**
-   * 生命周期函数--监听页面隐藏
-   */
-  onHide() {
-
-  },
-
-  /**
-   * 生命周期函数--监听页面卸载
-   */
-  onUnload() {
-
-  },
-
-  /**
-   * 页面相关事件处理函数--监听用户下拉动作
-   */
-  onPullDownRefresh() {
-
-  },
-
-  /**
-   * 页面上拉触底事件的处理函数
-   */
-  onReachBottom() {
-
-  },
-
-  /**
-   * 用户点击右上角分享
-   */
-  onShareAppMessage() {
-
+  onRefresh() {
+    this.loadDetail();
   }
-})
+});
