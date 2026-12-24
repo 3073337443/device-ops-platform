@@ -1,6 +1,9 @@
 <view class="container">
   <view class="header">
     <text class="title">设备列表</text>
+
+    <button size="mini" bindtap="onOpenAlarms">告警</button>
+
     <button size="mini" bindtap="onLogout">退出</button>
   </view>
   <view wx:if="{{loading}}" class="tip">加载中...</view>

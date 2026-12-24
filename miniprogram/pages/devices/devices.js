@@ -28,5 +28,10 @@ Page({
     wx.removeStorageSync('token');
     wx.removeStorageSync('user');
     wx.reLaunch({ url: '/pages/login/login' });
+  },
+
+  onOpenAlarms() {
+    wx.navigateTo({ url: '/pages/alarms/alarms' });
   }
+
 });

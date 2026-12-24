@@ -1,0 +1,23 @@
+<view class="container">
+  <view class="header">
+    <text class="title">告警列表</text>
+    <button size="mini" bindtap="loadAlarms">刷新</button>
+  </view>
+  <view wx:if="{{loading}}" class="tip">加载中...</view>
+  <view wx:elif="{{error}}" class="error">{{error}}</view>
+  <view wx:elif="{{alarms.length === 0}}" class="tip">暂无告警</view>
+  <view wx:else>
+    <view class="card" wx:for="{{alarms}}" wx:key="id">
+      <view class="row">
+        <text class="level">{{item.levelText}}</text>
+        <text class="status">{{item.statusText}}</text>
+      </view>
+      <view class="msg">{{item.message}}</view>
+      <view class="sub">设备 {{item.deviceId}} · 触发值 {{item.triggerValue}} · {{item.createdAtUtc}}</view>
+      <view class="actions">
+        <button wx:if="{{item.status === 0}}" size="mini" type="primary" data-id="{{item.id}}" bindtap="onAck">确认</button>
+        <button wx:if="{{item.status === 1}}" size="mini" data-id="{{item.id}}" bindtap="onResolve">解决</button>
+      </view>
+    </view>
+  </view>
+</view>
