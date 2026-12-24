@@ -1,4 +1,4 @@
-﻿const BASE_URL = 'http://localhost:5045';
+﻿const BASE_URL = 'http://47.108.192.43:5045';
 
 function request({ url, method = 'GET', data }) {
     return new Promise((resolve, reject) => {

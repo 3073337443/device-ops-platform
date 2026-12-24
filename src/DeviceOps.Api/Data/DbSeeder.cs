@@ -12,6 +12,8 @@ public static class DbSeeder
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+        await db.Database.MigrateAsync();
+
         if (await db.Users.AnyAsync())
         {
             return;
