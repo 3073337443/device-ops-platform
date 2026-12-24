@@ -26,3 +26,11 @@ public enum AlarmStatus
     Ack,
     Resolved
 }
+
+public enum CommandStatus
+{
+    Pending,
+    Sent,
+    Completed,
+    Failed
+}

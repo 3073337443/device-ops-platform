@@ -83,6 +83,57 @@ namespace DeviceOps.Api.Data.Migrations
                     b.ToTable("alarms", (string)null);
                 });
 
+            modelBuilder.Entity("DeviceOps.Api.Domain.Entities.Command", b =>
+                {
+                    b.Property<ulong>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint unsigned");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<ulong>("Id"));
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime(3)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(3)")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP(3)");
+
+                    b.Property<ulong>("DeviceId")
+                        .HasColumnType("bigint unsigned");
+
+                    b.Property<string>("Payload")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("ResultMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTime?>("SentAtUtc")
+                        .HasColumnType("datetime(3)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasDefaultValue("PENDING");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("DeviceId", "Status");
+
+                    b.ToTable("commands", (string)null);
+                });
+
             modelBuilder.Entity("DeviceOps.Api.Domain.Entities.Device", b =>
                 {
                     b.Property<ulong>("Id")
@@ -289,6 +340,17 @@ namespace DeviceOps.Api.Data.Migrations
                     b.Navigation("Device");
 
                     b.Navigation("ResolvedByUser");
+                });
+
+            modelBuilder.Entity("DeviceOps.Api.Domain.Entities.Command", b =>
+                {
+                    b.HasOne("DeviceOps.Api.Domain.Entities.Device", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Device");
                 });
 
             modelBuilder.Entity("DeviceOps.Api.Domain.Entities.Device", b =>

@@ -10,6 +10,7 @@ public class AppDbContext : DbContext
     public DbSet<Device> devices => Set<Device>();
     public DbSet<Telemetry> telemetries => Set<Telemetry>();
     public DbSet<Alarm> alarms => Set<Alarm>();
+    public DbSet<Command> commands => Set<Command>();
 
     public AppDbContext(DbContextOptions<AppDbContext> options)
         : base(options)
@@ -116,6 +117,31 @@ public class AppDbContext : DbContext
             entity.Property(x => x.Status).HasDefaultValue(AlarmStatus.Open);
             entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("CURRENT_TIMESTAMP(3)");
 
+
+        });
+
+        modelBuilder.Entity<Command>(entity =>
+        {
+            entity.ToTable("commands");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.Property(x => x.Id).HasColumnType("bigint unsigned");
+            entity.Property(x => x.DeviceId).HasColumnType("bigint unsigned");
+            entity.Property(x => x.Type).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.ResultMessage).HasMaxLength(500);
+            entity.Property(x => x.Payload).HasMaxLength(500);
+            entity.Property(x => x.Status)
+                .HasConversion<string>(x => x.ToString().ToUpperInvariant(), x => Enum.Parse<CommandStatus>(x, true))
+                .HasMaxLength(16)
+                .IsRequired()
+                .HasDefaultValue(CommandStatus.Pending);
+            entity.Property(x => x.CreatedAtUtc).HasColumnType("datetime(3)");
+            entity.Property(x => x.SentAtUtc).HasColumnType("datetime(3)");
+            entity.Property(x => x.CompletedAtUtc).HasColumnType("datetime(3)");
+            entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("CURRENT_TIMESTAMP(3)");
+            entity.HasOne(x => x.Device).WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(x => new { x.DeviceId, x.Status });
+            entity.HasIndex(x => x.CreatedAtUtc);
 
         });
     }
