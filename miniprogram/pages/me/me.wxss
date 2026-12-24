@@ -1,0 +1,8 @@
+.profile { display: flex; align-items: center; padding: 32rpx 24rpx; }
+.avatar { width: 96rpx; height: 96rpx; border-radius: 50%; background: #1D2634; border: 1rpx solid #2A3648; color: #E6EAF2; font-size: 40rpx; display: flex; align-items: center; justify-content: center; margin-right: 24rpx; }
+.name { font-size: 36rpx; font-weight: 600; margin-bottom: 8rpx; }
+.row { display: flex; justify-content: space-between; align-items: center; padding: 26rpx 0; border-bottom: 1rpx solid #1D2634; }
+.last { border-bottom: none; }
+.value { font-size: 26rpx; }
+.logout { margin-top: 32rpx; height: 92rpx; line-height: 92rpx; text-align: center; border-radius: 16rpx; background: #111722; border: 1rpx solid #4A2A2E; color: #EF4444; font-size: 30rpx; font-weight: 600; }
+.logout:active { opacity: 0.7; }

@@ -1,0 +1,19 @@
+<view class="wrap">
+  <view wx:if="{{loading}}" class="muted">加载中...</view>
+  <view wx:elif="{{error}}" class="muted" style="color:#EF4444">{{error}}</view>
+  <block wx:else>
+    <view class="stats">
+      <view class="card stat"><view class="muted">设备</view><view class="value num">{{summary.deviceCount}}</view><view class="muted">启用 {{summary.enabledDeviceCount}}</view></view>
+      <view class="card stat"><view class="muted">24h 遥测</view><view class="value num">{{summary.telemetryLast24h}}</view><view class="muted">条</view></view>
+      <view class="card stat"><view class="muted">未处理告警</view><view class="value num" style="color:{{summary.openAlarms > 0 ? '#EF4444' : '#E6EAF2'}}">{{summary.openAlarms}}</view><view class="muted">预警 {{summary.warningOpen}} / 严重 {{summary.criticalOpen}}</view></view>
+    </view>
+    <view class="muted" style="margin:8rpx 0 16rpx">设备快照</view>
+    <view class="card" wx:for="{{devices}}" wx:key="id">
+      <view class="row">
+        <text>{{item.name}}</text>
+        <view class="pill"><view class="dot" style="background:{{item.stateColor}}"></view>{{item.stateText}}</view>
+      </view>
+      <view class="muted num" style="margin-top:8rpx">{{item.code}} · {{item.latestValue === null ? '--' : item.latestValue}} {{item.unit}}</view>
+    </view>
+  </block>
+</view>

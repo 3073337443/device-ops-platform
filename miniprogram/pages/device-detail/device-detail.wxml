@@ -1,33 +1,38 @@
-<view class="container">
-  <view wx:if="{{loading}}" class="tip">加载中...</view>
-  <view wx:elif="{{error}}" class="error">{{error}}</view>
-  <view wx:else>
+<view class="wrap">
+  <view wx:if="{{loading}}" class="muted">加载中...</view>
+  <view wx:elif="{{error}}" class="muted" style="color:#EF4444">{{error}}</view>
+  <block wx:else>
     <view class="card" wx:if="{{device}}">
-      <view class="name">{{device.name}}</view>
-      <view class="sub">{{device.code}} · 分组 {{device.groupId || '未分组'}} · 单位 {{device.unit || '-'}}</view>
-      <view class="sub">预警 {{device.warningThreshold}} / 严重 {{device.criticalThreshold}}</view>
-      <view class="sub">状态：{{device.isEnabled ? '启用' : '停用'}}</view>
-    </view>
-    <view class="section-title">最近遥测</view>
-    <view wx:if="{{telemetry.length === 0}}" class="tip">暂无遥测数据</view>
-    <view class="row" wx:for="{{telemetry}}" wx:key="id">
-      <text>{{item.value}} {{device.unit}}</text>
-      <text class="time">{{item.collectedAtUtc}}</text>
+      <view class="top"><text class="name">{{device.name}}</text><view class="pill"><view class="dot" style="background:{{stateColor}}"></view>{{stateText}}</view></view>
+      <view class="reading"><text class="value num">{{latestText}}</text><text class="muted"> {{device.unit}}</text></view>
+      <view class="muted num">预警 {{device.warningThreshold}} / 严重 {{device.criticalThreshold}}</view>
+      <view class="muted num" style="margin-top:8rpx">{{device.code}} · 分组 {{device.groupId || '未分组'}}</view>
     </view>
 
-  <view class="section-title">下发指令</view>
-  <view class="actions">
-    <button type="primary" size="mini" data-type="open_door" data-payload="slot=1" bindtap="onSendCommand">开门</button>
-    <button size="mini" data-type="reboot" data-payload="slot=2" bindtap="onSendCommand">重启</button>
-  </view>
-  <view class="section-title">最近指令</view>
-  <view wx:if="{{commands.length === 0}}" class="tip">暂无指令</view>
-  <view class="row" wx:for="{{commands}}" wx:key="id">
-    <text>#{{item.id}} {{item.type}} {{item.statusText}}</text>
-    <text class="time">{{item.resultMessage || ''}}</text>
-  </view>
+    <view class="section">最近遥测</view>
+    <view class="card">
+      <view wx:if="{{telemetry.length === 0}}" class="muted">暂无遥测数据</view>
+      <view class="row" wx:for="{{telemetry}}" wx:key="id">
+        <text class="num">{{item.value}} {{device.unit}}</text>
+        <text class="muted num time">{{item.collectedAtUtc}}</text>
+      </view>
+    </view>
 
+    <view class="section">下发指令</view>
+    <view class="actions">
+      <view class="btn primary" data-type="open_door" data-payload="slot=1" bindtap="onSendCommand">开门</view>
+      <view class="btn" data-type="reboot" data-payload="slot=2" bindtap="onSendCommand">重启</view>
+    </view>
 
-    <button class="refresh" bindtap="onRefresh">刷新</button>
-  </view>
+    <view class="section">最近指令</view>
+    <view class="card">
+      <view wx:if="{{commands.length === 0}}" class="muted">暂无指令</view>
+      <view class="row" wx:for="{{commands}}" wx:key="id">
+        <text>#{{item.id}} {{item.type}} {{item.statusText}}</text>
+        <text class="muted time">{{item.resultMessage || ''}}</text>
+      </view>
+    </view>
+
+    <view class="btn refresh" bindtap="onRefresh">刷新</view>
+  </block>
 </view>

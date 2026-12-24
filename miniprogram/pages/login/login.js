@@ -33,7 +33,7 @@ Page({
         displayName: data.displayName,
         role: data.role
       });
-      wx.reLaunch({ url: '/pages/devices/devices' });
+      wx.reLaunch({ url: '/pages/dashboard/dashboard' });
     } catch (err) {
       this.setData({ error: err.message || '登录失败' });
     } finally {

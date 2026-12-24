@@ -1,5 +1,7 @@
 {
-    "usingComponents": {},
-    "navigationBarTitleText": "告警列表"
-  }
-  
+  "usingComponents": {},
+  "navigationBarTitleText": "告警",
+  "enablePullDownRefresh": true,
+  "backgroundColor": "#0B0F17",
+  "backgroundTextStyle": "light"
+}

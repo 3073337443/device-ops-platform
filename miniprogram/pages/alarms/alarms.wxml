@@ -1,23 +1,94 @@
-<view class="container">
-  <view class="header">
-    <text class="title">告警列表</text>
-    <button size="mini" bindtap="loadAlarms">刷新</button>
-  </view>
-  <view wx:if="{{loading}}" class="tip">加载中...</view>
-  <view wx:elif="{{error}}" class="error">{{error}}</view>
-  <view wx:elif="{{alarms.length === 0}}" class="tip">暂无告警</view>
-  <view wx:else>
-    <view class="card" wx:for="{{alarms}}" wx:key="id">
-      <view class="row">
-        <text class="level">{{item.levelText}}</text>
-        <text class="status">{{item.statusText}}</text>
-      </view>
-      <view class="msg">{{item.message}}</view>
-      <view class="sub">设备 {{item.deviceId}} · 触发值 {{item.triggerValue}} · {{item.createdAtUtc}}</view>
-      <view class="actions">
-        <button wx:if="{{item.status === 0}}" size="mini" type="primary" data-id="{{item.id}}" bindtap="onAck">确认</button>
-        <button wx:if="{{item.status === 1}}" size="mini" data-id="{{item.id}}" bindtap="onResolve">解决</button>
+<view class="al-page">
+  <view class="al-wrap">
+    <!-- 分段筛选：待处理 / 已确认 / 已解决 -->
+    <view class="al-seg">
+      <view
+        wx:for="{{tabs}}"
+        wx:key="key"
+        class="al-seg-item {{item.key === tab ? 'on' : ''}}"
+        data-key="{{item.key}}"
+        bindtap="onTapTab"
+      >
+        <text>{{item.label}}</text>
+        <text class="al-seg-count mono {{item.key === 'open' && item.count > 0 ? 'hot' : ''}}">{{item.count}}</text>
       </view>
     </view>
+
+    <!-- 首次加载 -->
+    <view wx:if="{{loading}}" class="al-state">
+      <view class="al-spinner"></view>
+      <text>正在读取告警…</text>
+    </view>
+
+    <!-- 读取失败 -->
+    <view wx:elif="{{error}}" class="al-error">
+      <view class="al-error-icon">!</view>
+      <view class="al-error-title">告警列表读取失败</view>
+      <view class="al-error-desc">{{error}}</view>
+      <view class="al-btn al-btn-secondary al-retry" bindtap="onReload">重试</view>
+    </view>
+
+    <!-- 空状态 -->
+    <view wx:elif="{{alarms.length === 0}}" class="al-empty">
+      <view class="al-empty-ring {{tab === 'open' ? 'ok' : ''}}">
+        <view class="al-empty-dot"></view>
+      </view>
+      <view class="al-empty-title">{{emptyTitle}}</view>
+      <view class="al-empty-desc">{{emptyDesc}}</view>
+    </view>
+
+    <!-- 告警卡片 -->
+    <view wx:else class="al-list">
+      <view class="al-card" wx:for="{{alarms}}" wx:key="id">
+        <view
+          class="al-bar"
+          style="background: {{item.levelColor}}; opacity: {{item.status === 2 ? 0.35 : 1}};"
+        ></view>
+
+        <view class="al-top">
+          <view class="al-badge lv-{{item.levelKey}}">
+            <view class="al-badge-dot" style="background: {{item.levelColor}};"></view>
+            <text>{{item.levelText}}</text>
+          </view>
+          <text class="al-time mono">{{item.timeText}}</text>
+        </view>
+
+        <view class="al-title">{{item.title}}</view>
+        <view class="al-sub">{{item.deviceLine}}</view>
+
+        <view class="al-foot">
+          <text class="al-foot-text {{item.footMono ? 'mono lv-' + item.levelKey : ''}}">{{item.footText}}</text>
+          <view class="al-ops">
+            <view class="al-link" data-id="{{item.deviceId}}" catchtap="onOpenDevice">设备</view>
+            <view
+              wx:if="{{item.status === 0}}"
+              class="al-btn al-btn-primary"
+              data-id="{{item.id}}"
+              catchtap="onAck"
+            >确认</view>
+            <view
+              wx:if="{{item.status === 1}}"
+              class="al-btn al-btn-secondary"
+              data-id="{{item.id}}"
+              catchtap="onResolve"
+            >解决</view>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{hasMore}}" class="al-more mono">{{loadingMore ? '加载中…' : '上拉加载更多'}}</view>
+    </view>
+  </view>
+
+  <!-- 底部实时条：贴在原生 tabBar 上方 -->
+  <view
+    class="al-strip {{stripMode === 'error' ? 'err' : (stripMode === 'loading' ? 'wait' : '')}}"
+    bindtap="onStripTap"
+  >
+    <view class="al-strip-left">
+      <view class="al-strip-dot"></view>
+      <text class="mono">{{stripText}}</text>
+    </view>
+    <text class="al-strip-time mono">{{nowText}}</text>
   </view>
 </view>

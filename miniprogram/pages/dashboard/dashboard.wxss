@@ -1,0 +1,4 @@
+.stats { display: flex; gap: 16rpx; }
+.stat { flex: 1; }
+.value { font-size: 56rpx; font-weight: 700; margin: 8rpx 0; }
+.row { display: flex; justify-content: space-between; align-items: center; }

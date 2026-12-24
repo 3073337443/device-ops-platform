@@ -1,22 +1,19 @@
-<view class="container">
-  <view class="header">
-    <text class="title">设备列表</text>
-
-    <button size="mini" bindtap="onOpenAlarms">告警</button>
-
-    <button size="mini" bindtap="onLogout">退出</button>
+<view class="wrap">
+  <view class="head">
+    <text class="count num">{{devices.length}} 台设备</text>
+    <text class="muted" wx:if="{{abnormalCount > 0}}">异常 {{abnormalCount}}</text>
   </view>
-  <view wx:if="{{loading}}" class="tip">加载中...</view>
-  <view wx:elif="{{error}}" class="error">{{error}}</view>
-  <view wx:elif="{{devices.length === 0}}" class="tip">暂无设备</view>
+  <view wx:if="{{loading}}" class="muted">加载中...</view>
+  <view wx:elif="{{error}}" class="muted" style="color:#EF4444">{{error}}</view>
+  <view wx:elif="{{devices.length === 0}}" class="muted">暂无设备</view>
   <view wx:else>
-    <view class="card" wx:for="{{devices}}" wx:key="id" data-id="{{item.id}}" bindtap="onTapDevice">
-      <view class="row">
+    <view class="card item" wx:for="{{devices}}" wx:key="id" data-id="{{item.id}}" bindtap="onTapDevice">
+      <view class="top">
         <text class="name">{{item.name}}</text>
-        <text class="status">{{item.isEnabled ? '启用' : '停用'}}</text>
+        <view class="pill"><view class="dot" style="background:{{item.stateColor}}"></view>{{item.stateText}}</view>
       </view>
-      <view class="sub">{{item.code}} · 分组 {{item.groupId || '未分组'}} · 单位 {{item.unit || '-'}}</view>
-      <view class="sub">预警 {{item.warningThreshold}} / 严重 {{item.criticalThreshold}}</view>
+      <view class="reading"><text class="value num">{{item.latestText}}</text><text class="muted"> {{item.unit}}</text></view>
+      <view class="muted num">{{item.code}} · 预警 {{item.warningThreshold}} / 严重 {{item.criticalThreshold}}</view>
     </view>
   </view>
 </view>
