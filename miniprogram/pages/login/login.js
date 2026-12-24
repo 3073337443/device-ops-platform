@@ -1,66 +1,43 @@
-// pages/login/login.js
+const { request } = require('../../utils/request');
+
 Page({
+  data: { username: 'admin', password: '', loading: false, error: '' },
 
-  /**
-   * 页面的初始数据
-   */
-  data: {
-
+  onUsernameInput(e) {
+    this.setData({ username: e.detail.value });
   },
 
-  /**
-   * 生命周期函数--监听页面加载
-   */
-  onLoad(options) {
-
+  onPasswordInput(e) {
+    this.setData({ password: e.detail.value });
   },
 
-  /**
-   * 生命周期函数--监听页面初次渲染完成
-   */
-  onReady() {
+  async onLogin() {
+    if (!this.data.username || !this.data.password) {
+      this.setData({ error: '请输入用户名和密码' });
+      return;
+    }
 
-  },
-
-  /**
-   * 生命周期函数--监听页面显示
-   */
-  onShow() {
-
-  },
-
-  /**
-   * 生命周期函数--监听页面隐藏
-   */
-  onHide() {
-
-  },
-
-  /**
-   * 生命周期函数--监听页面卸载
-   */
-  onUnload() {
-
-  },
-
-  /**
-   * 页面相关事件处理函数--监听用户下拉动作
-   */
-  onPullDownRefresh() {
-
-  },
-
-  /**
-   * 页面上拉触底事件的处理函数
-   */
-  onReachBottom() {
-
-  },
-
-  /**
-   * 用户点击右上角分享
-   */
-  onShareAppMessage() {
-
+    this.setData({ loading: true, error: '' });
+    try {
+      const data = await request({
+        url: '/api/auth/login',
+        method: 'POST',
+        data: {
+          username: this.data.username,
+          password: this.data.password
+        }
+      });
+      wx.setStorageSync('token', data.token);
+      wx.setStorageSync('user', {
+        username: data.username,
+        displayName: data.displayName,
+        role: data.role
+      });
+      wx.reLaunch({ url: '/pages/devices/devices' });
+    } catch (err) {
+      this.setData({ error: err.message || '登录失败' });
+    } finally {
+      this.setData({ loading: false });
+    }
   }
-})
+});
