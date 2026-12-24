@@ -8,3 +8,4 @@
 .tip { color: #999; text-align: center; padding: 40rpx 0; }
 .error { color: #e64340; text-align: center; padding: 40rpx 0; }
 .refresh { margin-top: 24rpx; }
+.actions { display: flex; gap: 20rpx; margin-bottom: 24rpx; }

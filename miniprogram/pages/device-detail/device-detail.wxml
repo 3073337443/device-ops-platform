@@ -14,6 +14,20 @@
       <text>{{item.value}} {{device.unit}}</text>
       <text class="time">{{item.collectedAtUtc}}</text>
     </view>
+
+  <view class="section-title">下发指令</view>
+  <view class="actions">
+    <button type="primary" size="mini" data-type="open_door" data-payload="slot=1" bindtap="onSendCommand">开门</button>
+    <button size="mini" data-type="reboot" data-payload="slot=2" bindtap="onSendCommand">重启</button>
+  </view>
+  <view class="section-title">最近指令</view>
+  <view wx:if="{{commands.length === 0}}" class="tip">暂无指令</view>
+  <view class="row" wx:for="{{commands}}" wx:key="id">
+    <text>#{{item.id}} {{item.type}} {{item.statusText}}</text>
+    <text class="time">{{item.resultMessage || ''}}</text>
+  </view>
+
+
     <button class="refresh" bindtap="onRefresh">刷新</button>
   </view>
 </view>
