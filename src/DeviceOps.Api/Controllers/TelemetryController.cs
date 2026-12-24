@@ -35,6 +35,14 @@ public class TelemetryController : ControllerBase
         var existingDevices = await _db.devices
             .Where(d => ids.Contains(d.Id))
             .ToDictionaryAsync(d => d.Id);
+
+        var openAlarmKeys = (await _db.alarms
+            .Where(a => ids.Contains(a.DeviceId) && a.Status == AlarmStatus.Open)
+            .Select(a => new { a.DeviceId, a.Level })
+            .ToListAsync())
+            .Select(a => (a.DeviceId, a.Level))
+            .ToHashSet();
+
         var missingIds = ids.Except(existingDevices.Keys).ToList();
         if (missingIds.Count > 0)
         {
@@ -101,7 +109,7 @@ public class TelemetryController : ControllerBase
 
             var device = existingDevices[sample.DeviceId];
             var Level = GetAlarmLevel(device, sample.Value);
-            if (Level is not null)
+            if (Level is not null && openAlarmKeys.Add((device.Id, Level.Value)))
             {
                 alarms.Add(new Alarm
                 {
