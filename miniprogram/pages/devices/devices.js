@@ -1,66 +1,32 @@
-// pages/devices/devices.js
+const { request } = require('../../utils/request');
+
 Page({
+  data: { devices: [], loading: true, error: '' },
 
-  /**
-   * 页面的初始数据
-   */
-  data: {
-
-  },
-
-  /**
-   * 生命周期函数--监听页面加载
-   */
-  onLoad(options) {
-
-  },
-
-  /**
-   * 生命周期函数--监听页面初次渲染完成
-   */
-  onReady() {
-
-  },
-
-  /**
-   * 生命周期函数--监听页面显示
-   */
   onShow() {
-
+    this.loadDevices();
   },
 
-  /**
-   * 生命周期函数--监听页面隐藏
-   */
-  onHide() {
-
+  async loadDevices() {
+    this.setData({ loading: true, error: '' });
+    try {
+      const devices = await request({ url: '/api/devices' });
+      this.setData({ devices });
+    } catch (err) {
+      this.setData({ error: err.message || '加载失败' });
+    } finally {
+      this.setData({ loading: false });
+    }
   },
 
-  /**
-   * 生命周期函数--监听页面卸载
-   */
-  onUnload() {
-
+  onTapDevice(e) {
+    const id = e.currentTarget.dataset.id;
+    wx.navigateTo({ url: `/pages/device-detail/device-detail?id=${id}` });
   },
 
-  /**
-   * 页面相关事件处理函数--监听用户下拉动作
-   */
-  onPullDownRefresh() {
-
-  },
-
-  /**
-   * 页面上拉触底事件的处理函数
-   */
-  onReachBottom() {
-
-  },
-
-  /**
-   * 用户点击右上角分享
-   */
-  onShareAppMessage() {
-
+  onLogout() {
+    wx.removeStorageSync('token');
+    wx.removeStorageSync('user');
+    wx.reLaunch({ url: '/pages/login/login' });
   }
-})
+});

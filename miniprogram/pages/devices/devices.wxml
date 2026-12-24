@@ -1,2 +1,19 @@
-<!--pages/devices/devices.wxml-->
-<text>pages/devices/devices.wxml</text>
+<view class="container">
+  <view class="header">
+    <text class="title">设备列表</text>
+    <button size="mini" bindtap="onLogout">退出</button>
+  </view>
+  <view wx:if="{{loading}}" class="tip">加载中...</view>
+  <view wx:elif="{{error}}" class="error">{{error}}</view>
+  <view wx:elif="{{devices.length === 0}}" class="tip">暂无设备</view>
+  <view wx:else>
+    <view class="card" wx:for="{{devices}}" wx:key="id" data-id="{{item.id}}" bindtap="onTapDevice">
+      <view class="row">
+        <text class="name">{{item.name}}</text>
+        <text class="status">{{item.isEnabled ? '启用' : '停用'}}</text>
+      </view>
+      <view class="sub">{{item.code}} · 分组 {{item.groupId || '未分组'}} · 单位 {{item.unit || '-'}}</view>
+      <view class="sub">预警 {{item.warningThreshold}} / 严重 {{item.criticalThreshold}}</view>
+    </view>
+  </view>
+</view>
