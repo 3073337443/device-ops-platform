@@ -1,5 +1,8 @@
 ﻿using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using DeviceOps.Collector.Simulation;
 
 namespace DeviceOps.Collector;
 
@@ -9,12 +12,20 @@ public class CollectorWorker : BackgroundService
     private readonly IConfiguration _configuration;
     private readonly ILogger<CollectorWorker> _logger;
     private readonly FileOfflineQueue _fileOfflineQueue = new(Path.Combine(AppContext.BaseDirectory, "offline-queue.json"));
+    private readonly StationSimulator _simulator;
 
-    public CollectorWorker(IHttpClientFactory httpClientFactory, IConfiguration configuration, ILogger<CollectorWorker> logger)
+    private static readonly JsonSerializerOptions EventJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+
+    public CollectorWorker(IHttpClientFactory httpClientFactory, IConfiguration configuration, ILogger<CollectorWorker> logger, StationSimulator simulator)
     {
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
         _logger = logger;
+        _simulator = simulator;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -29,14 +40,19 @@ public class CollectorWorker : BackgroundService
             var pending = await _fileOfflineQueue.LoadAsync();
             try
             {
-                var samples = deviceIds.Select(id => new TelemetrySample(
-                    id,
-                    // 模拟数据
-                    Math.Round(50 + Random.Shared.NextDouble() * 50, 2),
-                    Guid.NewGuid().ToString("N"),
-                    DateTime.UtcNow));
+                var frame = _simulator.Tick(DateTime.UtcNow);
+                var samples = frame.Samples
+                    .Select(s => new TelemetrySample(s.DeviceId, s.Value, Guid.NewGuid().ToString("N"), s.CollectedAtUtc))
+                    .ToList();
 
                 pending.AddRange(samples);
+
+                foreach (var evt in frame.Events)
+                {
+                    _logger.LogInformation("Station {StationId} slot {SlotId} {Type} battery={BatteryId} soc={Soc}",
+                        evt.StationId, evt.SlotId, evt.Type, evt.BatteryId, evt.Soc);
+                }
+                await AppendEventsAsync(frame.Events, stoppingToken);
 
                 var batch = pending.Take(500).ToList();
                 var rest = pending.Skip(500).ToList();
@@ -133,5 +149,16 @@ public class CollectorWorker : BackgroundService
                 );
             }
         }
+    }
+
+    private async Task AppendEventsAsync(IReadOnlyList<StationEvent> events, CancellationToken stoppingToken)
+    {
+        if (events.Count == 0) return;
+        var configured = _configuration["Simulator:EventsFile"] ?? "logs/station-events.jsonl";
+        var path = Path.IsPathRooted(configured) ? configured : Path.Combine(AppContext.BaseDirectory, configured);
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        var lines = events.Select(e => JsonSerializer.Serialize(e, EventJsonOptions));
+        await File.AppendAllLinesAsync(path, lines, stoppingToken);
     }
 }
