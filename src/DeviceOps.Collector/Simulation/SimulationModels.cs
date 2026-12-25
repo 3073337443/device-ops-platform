@@ -13,7 +13,9 @@ public enum StationEventType
     SlotDoorOpened,
     SlotDoorClosed,
     SlotFault,
-    SlotRecovered
+    SlotRecovered,
+    StationOffline,
+    StationOnline
 }
 
 public record StationEvent(

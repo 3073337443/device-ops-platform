@@ -10,6 +10,7 @@ public class StationStateMachine
     private readonly Slot[] _slots;
     private long _sequence;
     private readonly object _lock = new();
+    private int _offlineTicksLeft;
 
     private sealed class Slot
     {
@@ -54,6 +55,15 @@ public class StationStateMachine
     {
         var events = new List<StationEvent>();
         var elapsedMinutes = Math.Max(0, elapsed.TotalMinutes);
+
+        if (_offlineTicksLeft > 0)
+        {
+            _offlineTicksLeft--;
+            if (_offlineTicksLeft == 0)
+            {
+                events.Add(NewStationEvent(nowUtc, StationEventType.StationOnline, "station online"));
+            }
+        }
 
         foreach (var slot in _slots)
         {
@@ -109,6 +119,12 @@ public class StationStateMachine
             events.Add(NewEvent(nowUtc, slot, StationEventType.SlotRecovered, "slot recovered"));
         }
 
+        if (_offlineTicksLeft > 0)
+        {
+            var offlineTemp = Math.Round(_options.BaseTemperatureC + _random.NextDouble() - 0.5, 2);
+            return new StationTickResult(offlineTemp, events);
+        }
+
 
         foreach (var slot in _slots)
         {
@@ -158,6 +174,15 @@ public class StationStateMachine
             }
         }
 
+        if (_offlineTicksLeft == 0
+            && !_slots.Any(s => s.State is SlotState.DoorOpening or SlotState.DoorOpen or SlotState.Closing)
+            && _random.NextDouble() < _options.OfflineProbabilityPerTick)
+        {
+            _offlineTicksLeft = Math.Max(1, _options.OfflineDurationTicks);
+            events.Add(NewStationEvent(nowUtc, StationEventType.StationOffline, "station offline"));
+        }
+
+
         var chargingCount = _slots.Count(s => s.State == SlotState.Charging);
         var faultCount = _slots.Count(s => s.State == SlotState.Fault);
         var noise = _random.NextDouble() - 0.5;
@@ -170,6 +195,7 @@ public class StationStateMachine
 
     public bool TryOpenSlot(int slotNumber)
     {
+        if (_offlineTicksLeft > 0) return false;
         if (slotNumber < 1 || slotNumber > _slots.Length) return false;
         var slot = _slots[slotNumber - 1];
         if (slot.State is not (SlotState.Ready or SlotState.Empty)) return false;
@@ -179,14 +205,7 @@ public class StationStateMachine
         return true;
     }
 
-    public string DescribeSlots()
-    {
-        lock (_lock)
-        {
-            return string.Join(",", _slots.Select(s => $"{s.Index}:{s.State}"));
-        }
-
-    }
+    public string DescribeSlots() => $"offline={_offlineTicksLeft > 0};" + string.Join(",", _slots.Select(s => $"{s.Index}:{s.State}"));
 
     private StationEvent NewEvent(DateTime nowUtc, Slot slot, StationEventType type, string message, string? batteryId = null, double? soc = null)
     {
@@ -204,5 +223,15 @@ public class StationStateMachine
             TemperatureC: null,
             Message: message);
     }
+
+    private StationEvent NewStationEvent(DateTime nowUtc, StationEventType type, string message)
+    {
+        _sequence++;
+        return new StationEvent(
+            EventId: $"{_stationId}-{_sequence}", Sequence: _sequence, StationId: _stationId,
+            SlotId: 0, BatteryId: null, Type: type, OccurredAtUtc: nowUtc,
+            OrderId: null, Soc: null, TemperatureC: null, Message: message);
+    }
+
 
 }

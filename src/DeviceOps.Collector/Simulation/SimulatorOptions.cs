@@ -18,5 +18,7 @@ public class SimulatorOptions
     public double FaultProbabilityPerTick { get; set; } = 0.005;
     public int FaultDurationTicks { get; set; } = 10;
     public double FaultHeatC { get; set; } = 20;
+    public double OfflineProbabilityPerTick { get; set; } = 0.002;
+    public int OfflineDurationTicks { get; set; } = 15;
 
 }

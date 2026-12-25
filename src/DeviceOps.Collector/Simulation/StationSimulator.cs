@@ -40,6 +40,13 @@ public class StationSimulator
         }
     }
 
-    public string DescribeSlots(long deviceId) => _stations.TryGetValue(deviceId, out var machine) ? machine.DescribeSlots() : string.Empty;
+    public string DescribeSlots(long deviceId)
+    {
+        lock (_lock)
+        {
+            return _stations.TryGetValue(deviceId, out var machine) ? machine.DescribeSlots() : string.Empty;
+        }
+
+    }
 
 }
