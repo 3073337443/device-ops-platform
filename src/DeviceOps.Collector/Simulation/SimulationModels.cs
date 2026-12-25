@@ -1,8 +1,8 @@
 ﻿namespace DeviceOps.Collector.Simulation;
 
-public enum SlotState { Empty, Charging, Ready, DoorOpening, DoorOpen, Closing, Disabled }
+public enum SlotState { Empty, Charging, Ready, DoorOpening, DoorOpen, Closing, Disabled, Fault }
 
-public enum BatteryState { Charging, Ready, Rented }
+public enum BatteryState { Charging, Ready, Rented, Fault }
 
 public enum StationEventType
 {
@@ -11,7 +11,9 @@ public enum StationEventType
     ChargingStarted,
     ChargingCompleted,
     SlotDoorOpened,
-    SlotDoorClosed
+    SlotDoorClosed,
+    SlotFault,
+    SlotRecovered
 }
 
 public record StationEvent(

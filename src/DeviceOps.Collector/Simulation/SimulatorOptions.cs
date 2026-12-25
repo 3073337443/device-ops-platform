@@ -15,4 +15,8 @@ public class SimulatorOptions
     public double BaseTemperatureC { get; set; } = 38;
     public double ChargingHeatPerSlotC { get; set; } = 6.0;
     public string EventsFile { get; set; } = "logs/station-events.jsonl";
+    public double FaultProbabilityPerTick { get; set; } = 0.005;
+    public int FaultDurationTicks { get; set; } = 10;
+    public double FaultHeatC { get; set; } = 20;
+
 }

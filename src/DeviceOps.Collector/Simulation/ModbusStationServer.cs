@@ -9,7 +9,7 @@ public class ModbusStationServer
     private readonly long[] _deviceIds;
     private readonly SimulatorOptions _options;
     private readonly int _port;
-    private byte? _forcedExceptionCode;
+    private readonly byte? _forcedExceptionCode;
 
     public ModbusStationServer(long[] deviceIds, SimulatorOptions options, int port, byte? forcedExceptionCode = null)
     {
@@ -24,28 +24,43 @@ public class ModbusStationServer
         var simulator = new StationSimulator(_deviceIds, _options);
         var registers = _deviceIds.Distinct().ToDictionary(id => (byte)id, _ => new ushort[4]);
 
-        _ = Task.Run(async () =>
+        var initialFrame = simulator.Tick(DateTime.UtcNow);
+        foreach (var sample in initialFrame.Samples)
         {
-            while (!cancellationToken.IsCancellationRequested)
+            if (registers.TryGetValue((byte)sample.DeviceId, out var regs))
             {
-                await Task.Delay(1000, cancellationToken);
-                var frame = simulator.Tick(DateTime.UtcNow);
-
-                foreach (var sample in frame.Samples)
+                lock (regs) regs[0] = (ushort)Math.Clamp((int)Math.Round(sample.Value * 10), 0, ushort.MaxValue);
+            }
+        }
+        try
+        {
+            _ = Task.Run(async () =>
+            {
+                while (!cancellationToken.IsCancellationRequested)
                 {
-                    if (!registers.TryGetValue((byte)sample.DeviceId, out var regs)) continue;
-                    lock (regs)
+                    await Task.Delay(1000, cancellationToken);
+                    var frame = simulator.Tick(DateTime.UtcNow);
+
+                    foreach (var sample in frame.Samples)
                     {
-                        regs[0] = (ushort)Math.Clamp((int)Math.Round(sample.Value * 10), 0, ushort.MaxValue);
+                        if (!registers.TryGetValue((byte)sample.DeviceId, out var regs)) continue;
+                        lock (regs)
+                        {
+                            regs[0] = (ushort)Math.Clamp((int)Math.Round(sample.Value * 10), 0, ushort.MaxValue);
+                        }
+                    }
+
+                    foreach (var evt in frame.Events)
+                    {
+                        Console.WriteLine($"[{evt.StationId}] {evt.Type} slot={evt.SlotId} battery={evt.BatteryId} soc={evt.Soc}");
                     }
                 }
+            }, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
 
-                foreach (var evt in frame.Events)
-                {
-                    Console.WriteLine($"[{evt.StationId}] {evt.Type} slot={evt.SlotId} battery={evt.BatteryId} soc={evt.Soc}");
-                }
-            }
-        }, cancellationToken);
+        }
 
         var listener = new TcpListener(IPAddress.Any, _port);
         listener.Start();
@@ -124,7 +139,7 @@ public class ModbusStationServer
             var address = BinaryPrimitives.ReadUInt16BigEndian(pdu.AsSpan(0, 2));
             var value = BinaryPrimitives.ReadUInt16BigEndian(pdu.AsSpan(2, 2));
             if (address != 1) return BuildException(tid, unitId, fc, 0x02);
-            if (value == 0 || value > 32) return BuildException(tid, unitId, fc, 0x03);
+            if (value == 0 || value > _options.SlotsPerStation) return BuildException(tid, unitId, fc, 0x03);
 
             if (!simulator.TryOpenSlot(deviceId, (int)value))
             {

@@ -9,6 +9,7 @@ public class StationStateMachine
     private readonly Random _random;
     private readonly Slot[] _slots;
     private long _sequence;
+    private readonly object _lock = new();
 
     private sealed class Slot
     {
@@ -17,6 +18,7 @@ public class StationStateMachine
         public Battery? Battery;
         public int TransitionTicksLeft;
         public PendingAction Action;
+        public int FaultTicksLeft;
     }
     private sealed class Battery
     {
@@ -99,16 +101,40 @@ public class StationStateMachine
 
         foreach (var slot in _slots)
         {
+            if (slot.State != SlotState.Fault) continue;
+            slot.FaultTicksLeft--;
+            if (slot.FaultTicksLeft > 0) continue;
+            slot.State = slot.Battery is not null ? SlotState.Charging : SlotState.Empty;
+            if (slot.Battery is not null) slot.Battery.State = BatteryState.Charging;
+            events.Add(NewEvent(nowUtc, slot, StationEventType.SlotRecovered, "slot recovered"));
+        }
+
+
+        foreach (var slot in _slots)
+        {
             if (slot.State != SlotState.Charging || slot.Battery is null) continue;
-            slot.Battery.Soc = Math.Min(100, slot.Battery.Soc + _options.ChargeRatePercentPerMinute * elapsedMinutes);
+            slot.Battery.Soc = Math.Round(Math.Min(100, slot.Battery.Soc + _options.ChargeRatePercentPerMinute * elapsedMinutes), 1);
             if (slot.Battery.Soc >= 100)
             {
-                slot.Battery.Soc = 100;
                 slot.Battery.State = BatteryState.Ready;
                 slot.State = SlotState.Ready;
                 events.Add(NewEvent(nowUtc, slot, StationEventType.ChargingCompleted, "charging completed"));
             }
         }
+
+        if (!_slots.Any(s => s.State == SlotState.Fault) && _random.NextDouble() < _options.FaultProbabilityPerTick)
+        {
+            var chargingSlots = _slots.Where(s => s.State == SlotState.Charging && s.Battery is not null).ToArray();
+            if (chargingSlots.Length > 0)
+            {
+                var slot = chargingSlots[_random.Next(chargingSlots.Length)];
+                slot.State = SlotState.Fault;
+                slot.FaultTicksLeft = Math.Max(1, _options.FaultDurationTicks);
+                slot.Battery!.State = BatteryState.Fault;
+                events.Add(NewEvent(nowUtc, slot, StationEventType.SlotFault, "battery over-temperature"));
+            }
+        }
+
 
         var busy = _slots.Any(s => s.State is SlotState.DoorOpening or SlotState.DoorOpen or SlotState.Closing);
 
@@ -133,8 +159,11 @@ public class StationStateMachine
         }
 
         var chargingCount = _slots.Count(s => s.State == SlotState.Charging);
+        var faultCount = _slots.Count(s => s.State == SlotState.Fault);
         var noise = _random.NextDouble() - 0.5;
-        var temperature = Math.Round(_options.BaseTemperatureC + _options.ChargingHeatPerSlotC * chargingCount + noise, 2);
+        var temperature = Math.Round(_options.BaseTemperatureC
+            + _options.ChargingHeatPerSlotC * chargingCount
+            + _options.FaultHeatC * faultCount + noise, 2);
 
         return new StationTickResult(temperature, events);
     }
@@ -150,7 +179,14 @@ public class StationStateMachine
         return true;
     }
 
-    public string DescribeSlots() => string.Join(",", _slots.Select(s => $"{s.Index}:{s.State}"));
+    public string DescribeSlots()
+    {
+        lock (_lock)
+        {
+            return string.Join(",", _slots.Select(s => $"{s.Index}:{s.State}"));
+        }
+
+    }
 
     private StationEvent NewEvent(DateTime nowUtc, Slot slot, StationEventType type, string message, string? batteryId = null, double? soc = null)
     {
