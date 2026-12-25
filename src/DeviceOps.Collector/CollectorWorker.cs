@@ -1,7 +1,9 @@
 ﻿using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DeviceOps.Collector.Communication;
 using DeviceOps.Collector.Simulation;
 
 namespace DeviceOps.Collector;
@@ -34,50 +36,81 @@ public class CollectorWorker : BackgroundService
         var interval = _configuration.GetValue<int>("Collector:IntervalSeconds", 5);
         var apiKey = _configuration["Api:ApiKey"]
             ?? throw new InvalidOperationException("Api:ApiKey is not configured.");
+        var mode = _configuration["Collector:Mode"] ?? "Simulation";
+        var modbusHost = _configuration["Collector:ModbusHost"] ?? "127.0.0.1";
+        var modbusPort = _configuration.GetValue<int>("Collector:ModbusPort", 1502);
+        var modbusTimeoutMs = _configuration.GetValue<int>("Collector:ModbusTimeoutMs", 1000);
+
 
         while (!stoppingToken.IsCancellationRequested)
         {
             var pending = await _fileOfflineQueue.LoadAsync();
             try
             {
-                var frame = _simulator.Tick(DateTime.UtcNow);
-                var samples = frame.Samples
-                    .Select(s => new TelemetrySample(s.DeviceId, s.Value, Guid.NewGuid().ToString("N"), s.CollectedAtUtc))
-                    .ToList();
-
-                pending.AddRange(samples);
-
-                foreach (var evt in frame.Events)
+                var now = DateTime.UtcNow;
+                var samples = new List<TelemetrySample>();
+                if (mode.Equals("Modbus", StringComparison.OrdinalIgnoreCase))
                 {
-                    _logger.LogInformation("Station {StationId} slot {SlotId} {Type} battery={BatteryId} soc={Soc}",
-                        evt.StationId, evt.SlotId, evt.Type, evt.BatteryId, evt.Soc);
-                }
-                await AppendEventsAsync(frame.Events, stoppingToken);
-
-                var batch = pending.Take(500).ToList();
-                var rest = pending.Skip(500).ToList();
-
-                var client = _httpClientFactory.CreateClient("api");
-                client.DefaultRequestHeaders.Remove("X-Api-Key");
-                client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
-
-                var response = await client.PostAsJsonAsync("/api/telemetry/batch", new { samples = batch }, stoppingToken);
-                if (response.IsSuccessStatusCode)
-                {
-                    _logger.LogInformation("Batch posted: {Count} samples, status {Status}", batch.Count, (int)response.StatusCode);
-                    await _fileOfflineQueue.SaveAsync(rest);
-                }
-                else if (response.StatusCode == HttpStatusCode.BadRequest)
-                {
-                    var body = await response.Content.ReadAsStringAsync(stoppingToken);
-                    _logger.LogWarning("Batch rejected (400), dropped: {Body}", body);
-                    await _fileOfflineQueue.SaveAsync(rest);
+                    var modbusTcpClient = new ModbusTcpClient(modbusHost, modbusPort, modbusTimeoutMs);
+                    foreach (var deviceId in deviceIds)
+                    {
+                        try
+                        {
+                            var registers = await modbusTcpClient.ReadHoldingRegistersAsync((byte)deviceId, 0, 1, stoppingToken);
+                            samples.Add(new TelemetrySample(deviceId, Math.Round(registers[0] / 10.0, 2), Guid.NewGuid().ToString("N"), now));
+                        }
+                        catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
+                        {
+                            _logger.LogWarning("Modbus read timeout: device {DeviceId}", deviceId);
+                        }
+                        catch (Exception ex) when (ex is ModbusDeviceException or ModbusProtocolException or IOException or SocketException)
+                        {
+                            _logger.LogWarning(ex, "Modbus read failed: device {DeviceId}", deviceId);
+                        }
+                    }
                 }
                 else
                 {
-                    var body = await response.Content.ReadAsStringAsync(stoppingToken);
-                    _logger.LogWarning("Batch failed: {Status} {Body}", (int)response.StatusCode, body);
-                    await _fileOfflineQueue.SaveAsync(pending);
+                    var frame = _simulator.Tick(now);
+                    samples = frame.Samples
+                        .Select(s => new TelemetrySample(s.DeviceId, s.Value, Guid.NewGuid().ToString("N"), s.CollectedAtUtc))
+                        .ToList();
+                    foreach (var evt in frame.Events)
+                    {
+                        _logger.LogInformation("Station {StationId} slot {SlotId} {Type} battery={BatteryId} soc={Soc}",
+                            evt.StationId, evt.SlotId, evt.Type, evt.BatteryId, evt.Soc);
+                    }
+                    await AppendEventsAsync(frame.Events, stoppingToken);
+                }
+                pending.AddRange(samples);
+
+                if (pending.Count > 0)
+                {
+                    var batch = pending.Take(500).ToList();
+                    var rest = pending.Skip(500).ToList();
+
+                    var client = _httpClientFactory.CreateClient("api");
+                    client.DefaultRequestHeaders.Remove("X-Api-Key");
+                    client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
+
+                    var response = await client.PostAsJsonAsync("/api/telemetry/batch", new { samples = batch }, stoppingToken);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        _logger.LogInformation("Batch posted: {Count} samples, status {Status}", batch.Count, (int)response.StatusCode);
+                        await _fileOfflineQueue.SaveAsync(rest);
+                    }
+                    else if (response.StatusCode == HttpStatusCode.BadRequest)
+                    {
+                        var body = await response.Content.ReadAsStringAsync(stoppingToken);
+                        _logger.LogWarning("Batch rejected (400), dropped: {Body}", body);
+                        await _fileOfflineQueue.SaveAsync(rest);
+                    }
+                    else
+                    {
+                        var body = await response.Content.ReadAsStringAsync(stoppingToken);
+                        _logger.LogWarning("Batch failed: {Status} {Body}", (int)response.StatusCode, body);
+                        await _fileOfflineQueue.SaveAsync(pending);
+                    }
                 }
             }
             catch (Exception ex)

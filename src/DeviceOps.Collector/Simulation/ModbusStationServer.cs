@@ -1,0 +1,156 @@
+﻿using System.Buffers.Binary;
+using System.Net;
+using System.Net.Sockets;
+
+namespace DeviceOps.Collector.Simulation;
+
+public class ModbusStationServer
+{
+    private readonly long[] _deviceIds;
+    private readonly SimulatorOptions _options;
+    private readonly int _port;
+
+    public ModbusStationServer(long[] deviceIds, SimulatorOptions options, int port)
+    {
+        _deviceIds = deviceIds;
+        _options = options;
+        _port = port;
+    }
+
+    public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        var simulator = new StationSimulator(_deviceIds, _options);
+        var registers = _deviceIds.Distinct().ToDictionary(id => (byte)id, _ => new ushort[4]);
+
+        _ = Task.Run(async () =>
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(1000, cancellationToken);
+                var frame = simulator.Tick(DateTime.UtcNow);
+
+                foreach (var sample in frame.Samples)
+                {
+                    if (!registers.TryGetValue((byte)sample.DeviceId, out var regs)) continue;
+                    lock (regs)
+                    {
+                        regs[0] = (ushort)Math.Clamp((int)Math.Round(sample.Value * 10), 0, ushort.MaxValue);
+                    }
+                }
+
+                foreach (var evt in frame.Events)
+                {
+                    Console.WriteLine($"[{evt.StationId}] {evt.Type} slot={evt.SlotId} battery={evt.BatteryId} soc={evt.Soc}");
+                }
+            }
+        }, cancellationToken);
+
+        var listener = new TcpListener(IPAddress.Any, _port);
+        listener.Start();
+        Console.WriteLine($"Modbus TCP slave listening on 0.0.0.0:{_port}, units={string.Join(",", _deviceIds)}");
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                var client = await listener.AcceptTcpClientAsync(cancellationToken);
+                _ = HandleClientAsync(client, registers, cancellationToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+    private static async Task HandleClientAsync(TcpClient client, Dictionary<byte, ushort[]> registers, CancellationToken ct)
+    {
+        using (client)
+        {
+            var stream = client.GetStream();
+            var mbap = new byte[8];
+            try
+            {
+                while (!ct.IsCancellationRequested)
+                {
+                    await ReadExactlyAsync(stream, mbap, ct);
+
+                    var transactionId = BinaryPrimitives.ReadUInt16BigEndian(mbap.AsSpan(0, 2));
+                    var protocolId = BinaryPrimitives.ReadUInt16BigEndian(mbap.AsSpan(2, 2));
+                    var length = BinaryPrimitives.ReadUInt16BigEndian(mbap.AsSpan(4, 2));
+                    var unitId = mbap[6];
+                    var functionCode = mbap[7];
+                    var pdu = new byte[Math.Max(0, length - 2)];
+                    if (pdu.Length > 0) await ReadExactlyAsync(stream, pdu, ct);
+
+                    byte[] response;
+                    if (protocolId != 0 || !registers.TryGetValue(unitId, out var regs))
+                    {
+                        response = BuildException(transactionId, unitId, functionCode, 0x0B);
+                    }
+                    else
+                    {
+                        lock (regs)
+                        {
+                            response = BuildResponse(transactionId, unitId, functionCode, pdu, regs);
+                        }
+                    }
+                    await stream.WriteAsync(response, ct);
+
+                }
+            }
+            catch (IOException) { }
+            catch (OperationCanceledException) { }
+        }
+    }
+
+    private static byte[] BuildResponse(ushort tid, byte unitId, byte fc, byte[] pdu, ushort[] regs)
+    {
+        if (fc != 0x03) return BuildException(tid, unitId, fc, 0x01);
+        if (pdu.Length < 4) return BuildException(tid, unitId, fc, 0x03);
+        var start = BinaryPrimitives.ReadUInt16BigEndian(pdu.AsSpan(0, 2));
+        var count = BinaryPrimitives.ReadUInt16BigEndian(pdu.AsSpan(2, 2));
+        if (count == 0 || count > 125 || start + count > regs.Length)
+        {
+            return BuildException(tid, unitId, fc, 0x02);
+        }
+        var response = new byte[9 + count * 2];
+        BinaryPrimitives.WriteUInt16BigEndian(response.AsSpan(0, 2), tid);
+        BinaryPrimitives.WriteUInt16BigEndian(response.AsSpan(2, 2), 0);
+        BinaryPrimitives.WriteUInt16BigEndian(response.AsSpan(4, 2), (ushort)(3 + count * 2));
+        response[6] = unitId;
+        response[7] = fc;
+        response[8] = (byte)(count * 2);
+        for (var i = 0; i < count; i++)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(response.AsSpan(9 + i * 2, 2), regs[start + i]);
+        }
+        return response;
+    }
+
+    private static byte[] BuildException(ushort tid, byte unitId, byte fc, byte code)
+    {
+        var response = new byte[9];
+        BinaryPrimitives.WriteUInt16BigEndian(response.AsSpan(0, 2), tid);
+        BinaryPrimitives.WriteUInt16BigEndian(response.AsSpan(2, 2), 0);
+        BinaryPrimitives.WriteUInt16BigEndian(response.AsSpan(4, 2), 3);
+        response[6] = unitId;
+        response[7] = (byte)(fc | 0x80);
+        response[8] = code;
+        return response;
+    }
+
+    private static async Task ReadExactlyAsync(NetworkStream stream, byte[] buffer, CancellationToken ct)
+    {
+        var offset = 0;
+        while (offset < buffer.Length)
+        {
+            var read = await stream.ReadAsync(buffer.AsMemory(offset), ct);
+            if (read == 0) throw new IOException("Connection closed.");
+            offset += read;
+        }
+    }
+
+}
