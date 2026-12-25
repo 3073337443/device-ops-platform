@@ -139,6 +139,18 @@ public class StationStateMachine
         return new StationTickResult(temperature, events);
     }
 
+    public bool TryOpenSlot(int slotNumber)
+    {
+        if (slotNumber < 1 || slotNumber > _slots.Length) return false;
+        var slot = _slots[slotNumber - 1];
+        if (slot.State is not (SlotState.Ready or SlotState.Empty)) return false;
+        slot.State = SlotState.DoorOpening;
+        slot.TransitionTicksLeft = 1;
+        slot.Action = slot.Battery is not null ? PendingAction.Borrow : PendingAction.Return;
+        return true;
+    }
+
+    public string DescribeSlots() => string.Join(",", _slots.Select(s => $"{s.Index}:{s.State}"));
 
     private StationEvent NewEvent(DateTime nowUtc, Slot slot, StationEventType type, string message, string? batteryId = null, double? soc = null)
     {
@@ -156,4 +168,5 @@ public class StationStateMachine
             TemperatureC: null,
             Message: message);
     }
+
 }

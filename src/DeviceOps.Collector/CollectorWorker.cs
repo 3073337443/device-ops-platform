@@ -153,7 +153,7 @@ public class CollectorWorker : BackgroundService
 
             try
             {
-                await PollCommandsAsync(deviceIds, apiKey, stoppingToken);
+                await PollCommandsAsync(deviceIds, apiKey, mode, stoppingToken);
             }
             catch (Exception ex)
             {
@@ -164,7 +164,7 @@ public class CollectorWorker : BackgroundService
         }
     }
 
-    private async Task PollCommandsAsync(long[] deviceIds, string apiKey, CancellationToken stoppingToken)
+    private async Task PollCommandsAsync(long[] deviceIds, string apiKey, string mode, CancellationToken stoppingToken)
     {
         var client = _httpClientFactory.CreateClient("api");
         client.DefaultRequestHeaders.Remove("X-Api-Key");
@@ -196,13 +196,12 @@ public class CollectorWorker : BackgroundService
                     command.Payload
                 );
 
-                await Task.Delay(300, stoppingToken); // 模拟
+                var (success, message) = await ExecuteCommandAsync(command, deviceId, mode, stoppingToken);
 
                 var complete = await client.PostAsJsonAsync(
                     $"/api/collector/commands/{command.Id}/complete",
-                    new CompleteCommandRequest(true, $"simulated {command.Type} ok"),
-                    stoppingToken
-                );
+                    new CompleteCommandRequest(success, message),
+                    stoppingToken);
 
                 _logger.LogInformation(
                     "Command {Id} completed: {Status}",
@@ -223,4 +222,53 @@ public class CollectorWorker : BackgroundService
         var lines = events.Select(e => JsonSerializer.Serialize(e, EventJsonOptions));
         await File.AppendAllLinesAsync(path, lines, stoppingToken);
     }
+
+    private async Task<(bool Success, string Message)> ExecuteCommandAsync(
+        PendingCommand command,
+        long deviceId,
+        string mode,
+        CancellationToken stoppingToken)
+    {
+        if (mode.Equals("Modbus", StringComparison.OrdinalIgnoreCase)
+        && command.Type.Equals("open_door", StringComparison.OrdinalIgnoreCase))
+        {
+            var slot = ParseSlot(command.Payload);
+            try
+            {
+                var modbus = new ModbusTcpClient(
+                    _configuration["Collector:ModbusHost"] ?? "127.0.0.1",
+                    _configuration.GetValue<int>("Collector:ModbusPort", 1502),
+                    _configuration.GetValue<int>("Collector:ModbusTimeoutMs", 1000));
+
+                await modbus.WriteSingleRegisterAsync((byte)deviceId, 1, (ushort)slot, stoppingToken);
+                return (true, $"open_door slot={slot} written via Modbus FC06");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Command {Id} Modbus write failed", command.Id);
+                return (false, $"open_door failed: {ex.Message}");
+            }
+        }
+
+        await Task.Delay(300, stoppingToken);
+        return (true, $"simulated {command.Type} ok");
+    }
+
+    private static int ParseSlot(string? payload)
+    {
+        if (!string.IsNullOrWhiteSpace(payload))
+        {
+            foreach (var part in payload.Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var kv = part.Split('=', 2);
+                if (kv.Length == 2 && kv[0].Trim().Equals("slot", StringComparison.OrdinalIgnoreCase)
+                    && int.TryParse(kv[1].Trim(), out var slot) && slot >= 1)
+                {
+                    return slot;
+                }
+            }
+        }
+        return 1;
+    }
+
 }

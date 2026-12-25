@@ -55,7 +55,10 @@ public class ModbusStationServer
             while (!cancellationToken.IsCancellationRequested)
             {
                 var client = await listener.AcceptTcpClientAsync(cancellationToken);
-                _ = HandleClientAsync(client, registers, cancellationToken);
+                var deviceIdByUnitId = _deviceIds.ToDictionary(
+                    id => checked((byte)id),
+                    id => id);
+                _ = HandleClientAsync(client, registers, simulator, deviceIdByUnitId, cancellationToken);
             }
         }
         catch (OperationCanceledException)
@@ -67,7 +70,7 @@ public class ModbusStationServer
             listener.Stop();
         }
     }
-    private async Task HandleClientAsync(TcpClient client, Dictionary<byte, ushort[]> registers, CancellationToken ct)
+    private async Task HandleClientAsync(TcpClient client, Dictionary<byte, ushort[]> registers, StationSimulator simulator, Dictionary<byte, long> deviceIdByUnitId, CancellationToken ct)
     {
         using (client)
         {
@@ -93,7 +96,7 @@ public class ModbusStationServer
                     {
                         response = BuildException(transactionId, unitId, functionCode, _forcedExceptionCode.Value);
                     }
-                    else if (protocolId != 0 || !registers.TryGetValue(unitId, out var regs))
+                    else if (protocolId != 0 || !registers.TryGetValue(unitId, out var regs) || !deviceIdByUnitId.TryGetValue(unitId, out var deviceId))
                     {
                         response = BuildException(transactionId, unitId, functionCode, 0x0B);
                     }
@@ -101,7 +104,7 @@ public class ModbusStationServer
                     {
                         lock (regs)
                         {
-                            response = BuildResponse(transactionId, unitId, functionCode, pdu, regs);
+                            response = BuildResponse(transactionId, unitId, functionCode, pdu, regs, simulator, deviceId);
                         }
                     }
                     await stream.WriteAsync(response, ct);
@@ -113,8 +116,35 @@ public class ModbusStationServer
         }
     }
 
-    private static byte[] BuildResponse(ushort tid, byte unitId, byte fc, byte[] pdu, ushort[] regs)
+    private byte[] BuildResponse(ushort tid, byte unitId, byte fc, byte[] pdu, ushort[] regs, StationSimulator simulator, long deviceId)
     {
+        if (fc == 0x06)
+        {
+            if (pdu.Length < 4) return BuildException(tid, unitId, fc, 0x03);
+            var address = BinaryPrimitives.ReadUInt16BigEndian(pdu.AsSpan(0, 2));
+            var value = BinaryPrimitives.ReadUInt16BigEndian(pdu.AsSpan(2, 2));
+            if (address != 1) return BuildException(tid, unitId, fc, 0x02);
+            if (value == 0 || value > 32) return BuildException(tid, unitId, fc, 0x03);
+
+            if (!simulator.TryOpenSlot(deviceId, (int)value))
+            {
+                Console.WriteLine($"[{deviceId}] FC06 slot={value} rejected, slots={simulator.DescribeSlots(deviceId)}");
+                return BuildException(tid, unitId, fc, 0x04);
+            }
+
+            Console.WriteLine($"[{deviceId}] FC06 slot={value} accepted");
+            var echo = new byte[12];
+            BinaryPrimitives.WriteUInt16BigEndian(echo.AsSpan(0, 2), tid);
+            BinaryPrimitives.WriteUInt16BigEndian(echo.AsSpan(2, 2), 0);
+            BinaryPrimitives.WriteUInt16BigEndian(echo.AsSpan(4, 2), 6);
+            echo[6] = unitId;
+            echo[7] = fc;
+            BinaryPrimitives.WriteUInt16BigEndian(echo.AsSpan(8, 2), address);
+            BinaryPrimitives.WriteUInt16BigEndian(echo.AsSpan(10, 2), value);
+            return echo;
+        }
+
+
         if (fc != 0x03) return BuildException(tid, unitId, fc, 0x01);
         if (pdu.Length < 4) return BuildException(tid, unitId, fc, 0x03);
         var start = BinaryPrimitives.ReadUInt16BigEndian(pdu.AsSpan(0, 2));
