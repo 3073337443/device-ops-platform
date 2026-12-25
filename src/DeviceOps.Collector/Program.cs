@@ -21,7 +21,9 @@ if (builder.Configuration.GetValue<bool>("DeviceSimulator:Run"))
     var simIds = builder.Configuration.GetSection("DeviceSimulator:DeviceIds").Get<long[]>()
         ?? builder.Configuration.GetSection("Collector:DeviceIds").Get<long[]>() ?? [2L];
     var port = builder.Configuration.GetValue<int>("DeviceSimulator:Port", 1502);
-    await new ModbusStationServer(simIds, simOptions, port).RunAsync(CancellationToken.None);
+    var forcedCode = builder.Configuration.GetValue<byte?>("DeviceSimulator:ForcedExceptionCode");
+    await new ModbusStationServer(simIds, simOptions, port, forcedCode).RunAsync(CancellationToken.None);
+
     return;
 }
 

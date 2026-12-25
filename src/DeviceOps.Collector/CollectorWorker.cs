@@ -36,10 +36,16 @@ public class CollectorWorker : BackgroundService
         var interval = _configuration.GetValue<int>("Collector:IntervalSeconds", 5);
         var apiKey = _configuration["Api:ApiKey"]
             ?? throw new InvalidOperationException("Api:ApiKey is not configured.");
+
         var mode = _configuration["Collector:Mode"] ?? "Simulation";
         var modbusHost = _configuration["Collector:ModbusHost"] ?? "127.0.0.1";
         var modbusPort = _configuration.GetValue<int>("Collector:ModbusPort", 1502);
         var modbusTimeoutMs = _configuration.GetValue<int>("Collector:ModbusTimeoutMs", 1000);
+
+        var modbusRegister = (ushort)_configuration.GetValue<int>("Collector:ModbusRegister", 0);
+        var modbusMaxRetries = _configuration.GetValue<int>("Collector:ModbusMaxRetries", 2);
+        var modbusRetryDelayMs = _configuration.GetValue<int>("Collector:ModbusRetryDelayMs", 200);
+        var consecutiveFailures = new Dictionary<long, int>();
 
 
         while (!stoppingToken.IsCancellationRequested)
@@ -54,18 +60,41 @@ public class CollectorWorker : BackgroundService
                     var modbusTcpClient = new ModbusTcpClient(modbusHost, modbusPort, modbusTimeoutMs);
                     foreach (var deviceId in deviceIds)
                     {
-                        try
+                        var attempts = modbusMaxRetries + 1;
+                        for (var attempt = 1; attempt <= attempts; attempt++)
                         {
-                            var registers = await modbusTcpClient.ReadHoldingRegistersAsync((byte)deviceId, 0, 1, stoppingToken);
-                            samples.Add(new TelemetrySample(deviceId, Math.Round(registers[0] / 10.0, 2), Guid.NewGuid().ToString("N"), now));
-                        }
-                        catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
-                        {
-                            _logger.LogWarning("Modbus read timeout: device {DeviceId}", deviceId);
-                        }
-                        catch (Exception ex) when (ex is ModbusDeviceException or ModbusProtocolException or IOException or SocketException)
-                        {
-                            _logger.LogWarning(ex, "Modbus read failed: device {DeviceId}", deviceId);
+                            try
+                            {
+                                var registers = await modbusTcpClient.ReadHoldingRegistersAsync((byte)deviceId, modbusRegister, 1, stoppingToken);
+                                samples.Add(new TelemetrySample(deviceId, Math.Round(registers[0] / 10.0, 2), Guid.NewGuid().ToString("N"), now));
+                                if (consecutiveFailures.TryGetValue(deviceId, out var previous) && previous > 0)
+                                {
+                                    _logger.LogInformation("Modbus recovered: device {DeviceId} after {Failures} failed cycles", deviceId, previous);
+                                }
+                                consecutiveFailures[deviceId] = 0;
+                                break;
+                            }
+                            catch (ModbusDeviceException ex) when (ex.ExceptionCode is 0x01 or 0x02 or 0x03 or 0x0B)
+                            {
+                                consecutiveFailures[deviceId] = consecutiveFailures.GetValueOrDefault(deviceId) + 1;
+                                _logger.LogError("Modbus config error: device {DeviceId}, unit {UnitId}, function {FunctionCode}, exceptionCode {ExceptionCode}, register {Register}",
+                                    deviceId, (byte)deviceId, ex.FunctionCode, ex.ExceptionCode, modbusRegister);
+                                break;
+                            }
+                            catch (Exception ex) when (
+                                (ex is ModbusDeviceException or ModbusProtocolException or IOException or SocketException) ||
+                                (ex is OperationCanceledException && !stoppingToken.IsCancellationRequested))
+                            {
+                                if (attempt < attempts)
+                                {
+                                    _logger.LogWarning("Modbus read attempt {Attempt}/{Attempts} failed: device {DeviceId}, {Error}", attempt, attempts, deviceId, ex.Message);
+                                    await Task.Delay(modbusRetryDelayMs, stoppingToken);
+                                    continue;
+                                }
+                                var failures = consecutiveFailures.GetValueOrDefault(deviceId) + 1;
+                                consecutiveFailures[deviceId] = failures;
+                                _logger.LogWarning(ex, "Modbus read failed after {Attempts} attempts: device {DeviceId}, consecutive failed cycles {Failures}", attempts, deviceId, failures);
+                            }
                         }
                     }
                 }

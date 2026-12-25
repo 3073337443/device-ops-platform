@@ -9,12 +9,14 @@ public class ModbusStationServer
     private readonly long[] _deviceIds;
     private readonly SimulatorOptions _options;
     private readonly int _port;
+    private byte? _forcedExceptionCode;
 
-    public ModbusStationServer(long[] deviceIds, SimulatorOptions options, int port)
+    public ModbusStationServer(long[] deviceIds, SimulatorOptions options, int port, byte? forcedExceptionCode = null)
     {
         _deviceIds = deviceIds;
         _options = options;
         _port = port;
+        _forcedExceptionCode = forcedExceptionCode;
     }
 
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -65,7 +67,7 @@ public class ModbusStationServer
             listener.Stop();
         }
     }
-    private static async Task HandleClientAsync(TcpClient client, Dictionary<byte, ushort[]> registers, CancellationToken ct)
+    private async Task HandleClientAsync(TcpClient client, Dictionary<byte, ushort[]> registers, CancellationToken ct)
     {
         using (client)
         {
@@ -86,7 +88,12 @@ public class ModbusStationServer
                     if (pdu.Length > 0) await ReadExactlyAsync(stream, pdu, ct);
 
                     byte[] response;
-                    if (protocolId != 0 || !registers.TryGetValue(unitId, out var regs))
+
+                    if (_forcedExceptionCode is not null)
+                    {
+                        response = BuildException(transactionId, unitId, functionCode, _forcedExceptionCode.Value);
+                    }
+                    else if (protocolId != 0 || !registers.TryGetValue(unitId, out var regs))
                     {
                         response = BuildException(transactionId, unitId, functionCode, 0x0B);
                     }
